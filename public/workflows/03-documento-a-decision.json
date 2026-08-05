@@ -1,0 +1,86 @@
+{
+  "name": "AECODE · Documento a decisión · HITL",
+  "nodes": [
+    {
+      "parameters": {"httpMethod": "POST", "path": "aecode-document-demo", "responseMode": "onReceived", "options": {}},
+      "id": "189ac4be-5b2b-4ecf-92ea-02a809511d74",
+      "name": "Document Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-760, 0],
+      "webhookId": "replace-after-import"
+    },
+    {
+      "parameters": {"jsCode": "const body=$json.body ?? $json;\nconst text=String(body.text ?? '').trim();\nreturn [{json:{CaseId:String(body.CaseId ?? `document-${Date.now()}`),caseType:'document',documentName:String(body.documentName ?? 'documento'),text,receivedAt:new Date().toISOString()}}];"},
+      "id": "0c0a2568-45ff-49f7-ab9c-2ce3e341092e",
+      "name": "Normalize document",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-540, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {model:'gpt-4.1-mini',input:[{role:'system',content:[{type:'input_text',text:'Extrae obligaciones y riesgos explícitos. No emitas consejo legal. Marca revisión humana obligatoria.'}]},{role:'user',content:[{type:'input_text',text:JSON.stringify($json)}]}],text:{format:{type:'json_schema',name:'document_decision',strict:true,schema:{type:'object',additionalProperties:false,properties:{CaseId:{type:'string'},title:{type:'string'},summary:{type:'string'},obligations:{type:'array',items:{type:'object',additionalProperties:false,properties:{obligation:{type:'string'},owner:{type:'string'},dueDate:{type:'string'},risk:{type:'string'}},required:['obligation','owner','dueDate','risk']}},recommendedAction:{type:'string'},humanReview:{type:'boolean'},approvalStatus:{type:'string',enum:['pending']}},required:['CaseId','title','summary','obligations','recommendedAction','humanReview','approvalStatus']}}}} }}",
+        "options": {"response": {"response": {"responseFormat": "json"}}}
+      },
+      "id": "13bc9886-f170-432a-b4f6-7aa2bd5ab06c",
+      "name": "OpenAI obligations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-310, 0]
+    },
+    {
+      "parameters": {"jsCode": "const raw=$json.output_text ?? $json.output?.[0]?.content?.[0]?.text;\nif(!raw) throw new Error('OpenAI did not return structured output');\nconst data=typeof raw==='string'?JSON.parse(raw):raw;\nif(!data.CaseId||!Array.isArray(data.obligations)||data.humanReview!==true) throw new Error('Invalid document output');\nreturn [{json:data}];"},
+      "id": "d641bdc4-d87b-493d-90f1-58ae87bfdc75",
+      "name": "Validate obligations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-80, 0]
+    },
+    {
+      "parameters": {"fromEmail": "REPLACE_WITH_SENDER@example.com", "toEmail": "REPLACE_WITH_REVIEWER@example.com", "subject": "={{`Revisión documental · ${$json.CaseId}`}}", "emailFormat": "text", "text": "={{`Resumen: ${$json.summary}\nObligaciones: ${JSON.stringify($json.obligations,null,2)}\nAcción propuesta: ${$json.recommendedAction}\n\nAPROBAR REGISTRO: ${$execution.resumeUrl}?decision=approve\nRECHAZAR: ${$execution.resumeUrl}?decision=reject`}}", "options": {}},
+      "id": "711b5197-5bd4-4cdc-92c1-27ca37eecab7",
+      "name": "Send document review",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [150, 0]
+    },
+    {
+      "parameters": {"resume": "webhook", "options": {"webhookSuffix": "document-approval"}},
+      "id": "0f2dc263-dd7f-42f3-99a2-994734c4023f",
+      "name": "Wait for document approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [380, 0],
+      "webhookId": "replace-after-import"
+    },
+    {
+      "parameters": {"assignments": {"assignments": [{"id": "90973d87-728b-4e3b-aab3-bc4c132b7123", "name": "CaseId", "value": "={{$('Validate obligations').item.json.CaseId}}", "type": "string"}, {"id": "50c65c92-4079-412d-abf0-4c75aeef9958", "name": "decision", "value": "={{$json.query?.decision ?? 'needs_review'}}", "type": "string"}, {"id": "7106d2f3-0c58-4ecf-b6bb-1f1897744ac9", "name": "evidence", "value": "={{JSON.stringify($('Validate obligations').item.json)}}", "type": "string"}]}, "options": {}},
+      "id": "3b51fcea-d957-49f2-866c-90691386f471",
+      "name": "Document decision record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [610, 0]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Document Webhook": {"main": [[{"node": "Normalize document", "type": "main", "index": 0}]]},
+    "Normalize document": {"main": [[{"node": "OpenAI obligations", "type": "main", "index": 0}]]},
+    "OpenAI obligations": {"main": [[{"node": "Validate obligations", "type": "main", "index": 0}]]},
+    "Validate obligations": {"main": [[{"node": "Send document review", "type": "main", "index": 0}]]},
+    "Send document review": {"main": [[{"node": "Wait for document approval", "type": "main", "index": 0}]]},
+    "Wait for document approval": {"main": [[{"node": "Document decision record", "type": "main", "index": 0}]]}
+  },
+  "active": false,
+  "settings": {"executionOrder": "v1", "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all", "saveManualExecutions": true},
+  "versionId": "66fcd0dc-ea09-4071-ad9b-ed1333063427",
+  "meta": {"templateCredsSetupCompleted": false},
+  "tags": []
+}

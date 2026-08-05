@@ -1,0 +1,6 @@
+{
+  "CaseId": "meeting-demo-001",
+  "transcript": "Carla enviará la versión final el jueves. Luis valida costos y Alejandro aprueba.",
+  "meetingDate": "2026-08-05",
+  "participants": ["Carla", "Luis", "Alejandro"]
+}

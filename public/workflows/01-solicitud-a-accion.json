@@ -1,0 +1,147 @@
+{
+  "name": "AECODE · Solicitud a acción · HITL",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Nueva solicitud",
+        "formDescription": "Demo: captura una solicitud y envíala a revisión humana.",
+        "formFields": {"values": [
+          {"fieldLabel": "Solicitud", "fieldType": "textarea", "requiredField": true},
+          {"fieldLabel": "Área", "requiredField": true},
+          {"fieldLabel": "Fecha requerida", "fieldType": "date"},
+          {"fieldLabel": "Monto", "fieldType": "number"}
+        ]},
+        "options": {}
+      },
+      "id": "10a1d84a-e637-4c45-9cc8-676ff653ef71",
+      "name": "Form Trigger",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [-920, 0],
+      "webhookId": "replace-after-import"
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $json;\nconst text = String(source['Solicitud'] ?? '').trim();\nreturn [{json:{CaseId:`request-${Date.now()}`,caseType:'request',input:text,area:String(source['Área'] ?? ''),requestedDate:String(source['Fecha requerida'] ?? ''),amount:Number(source['Monto'] ?? 0),receivedAt:new Date().toISOString()}}];"
+      },
+      "id": "37a0d1e2-55f5-45d4-a26d-2a6a8fdbab10",
+      "name": "Normalize input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-700, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {model:'gpt-4.1-mini',input:[{role:'system',content:[{type:'input_text',text:'Estructura solicitudes de trabajo. No inventes personas ni fechas. Devuelve únicamente el esquema solicitado.'}]},{role:'user',content:[{type:'input_text',text:JSON.stringify($json)}]}],text:{format:{type:'json_schema',name:'workflow_case',strict:true,schema:{type:'object',additionalProperties:false,properties:{CaseId:{type:'string'},title:{type:'string'},category:{type:'string'},priority:{type:'string',enum:['low','medium','high']},owner:{type:'string'},dueDate:{type:'string'},summary:{type:'string'},risks:{type:'array',items:{type:'string'}},recommendedAction:{type:'string'},approvalStatus:{type:'string',enum:['pending']}},required:['CaseId','title','category','priority','owner','dueDate','summary','risks','recommendedAction','approvalStatus']}}}} }}",
+        "options": {"response": {"response": {"responseFormat": "json"}}}
+      },
+      "id": "5499eff0-760b-49f4-9f53-7f865c82d4d4",
+      "name": "OpenAI structured output",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-470, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw=$json.output_text ?? $json.output?.[0]?.content?.[0]?.text;\ntry{const data=typeof raw==='string'?JSON.parse(raw):raw;const required=['CaseId','title','category','priority','owner','dueDate','summary','risks','recommendedAction','approvalStatus'];const missing=required.filter(k=>data?.[k]===undefined||data?.[k]===null||data?.[k]==='');return [{json:{...data,valid:missing.length===0,validationError:missing.length?`Missing: ${missing.join(', ')}`:''}}];}catch(error){return [{json:{CaseId:'unknown',valid:false,validationError:`Invalid JSON: ${error.message}`}}];}"
+      },
+      "id": "a3e70923-1f36-4f94-802c-b1f02b3dfa44",
+      "name": "Validate output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-240, 0]
+    },
+    {
+      "parameters": {"conditions": {"options": {"caseSensitive": true, "typeValidation": "strict"}, "conditions": [{"leftValue": "={{$json.valid}}", "rightValue": true, "operator": {"type": "boolean", "operation": "true", "singleValue": true}}], "combinator": "and"}, "options": {}},
+      "id": "dbb46a3a-e7c9-476e-bc07-c0c52e1f1389",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-20, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REPLACE_WITH_SENDER@example.com",
+        "toEmail": "REPLACE_WITH_REVIEWER@example.com",
+        "subject": "={{`Revisión requerida · ${$('Validate output').item.json.CaseId}`}}",
+        "emailFormat": "text",
+        "text": "={{`Título: ${$('Validate output').item.json.title}\nPrioridad: ${$('Validate output').item.json.priority}\nOwner propuesto: ${$('Validate output').item.json.owner}\nRiesgos: ${JSON.stringify($('Validate output').item.json.risks)}\n\nAPROBAR: ${$execution.resumeUrl}?decision=approve\nRECHAZAR: ${$execution.resumeUrl}?decision=reject`}}",
+        "options": {}
+      },
+      "id": "5471e03e-5f80-4cdd-ab85-03efb76d9078",
+      "name": "Send review email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [210, -80]
+    },
+    {
+      "parameters": {"resume": "webhook", "options": {"webhookSuffix": "approval"}},
+      "id": "84f344d0-3ad6-4f65-81ff-acde856804b9",
+      "name": "Wait for decision",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [440, -80],
+      "webhookId": "replace-after-import"
+    },
+    {
+      "parameters": {"conditions": {"options": {"caseSensitive": false, "typeValidation": "strict"}, "conditions": [{"leftValue": "={{$json.query?.decision ?? $json.decision}}", "rightValue": "approve", "operator": {"type": "string", "operation": "equals"}}], "combinator": "and"}, "options": {}},
+      "id": "18361c83-bef4-432e-a3ac-4f504001ae91",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, -80]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {"__rl": true, "value": "REPLACE_WITH_SHEET_ID", "mode": "id"},
+        "sheetName": {"__rl": true, "value": "Cases", "mode": "name"},
+        "columns": {"mappingMode": "defineBelow", "value": {"CaseId": "={{$('Validate output').item.json.CaseId}}", "Title": "={{$('Validate output').item.json.title}}", "Category": "={{$('Validate output').item.json.category}}", "Priority": "={{$('Validate output').item.json.priority}}", "Owner": "={{$('Validate output').item.json.owner}}", "DueDate": "={{$('Validate output').item.json.dueDate}}", "Status": "approved", "Evidence": "={{JSON.stringify($('Validate output').item.json)}}"}, "matchingColumns": ["CaseId"], "schema": [], "attemptToConvertTypes": false, "convertFieldsToString": false},
+        "options": {}
+      },
+      "id": "604918ed-f145-468e-919f-b689a4f16998",
+      "name": "Record approved case",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [900, -160]
+    },
+    {
+      "parameters": {"errorMessage": "={{$json.validationError || 'Entrada o salida inválida'}}"},
+      "id": "6edc7ea5-b1ef-48d7-a4be-f9cf9ba95507",
+      "name": "Stop invalid",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [210, 130]
+    },
+    {
+      "parameters": {"assignments": {"assignments": [{"id": "e452e11e-2397-4f6d-b9a2-df290813f777", "name": "status", "value": "rejected", "type": "string"}, {"id": "fd11ca79-9b72-46dc-9147-9826ec0c4c3a", "name": "CaseId", "value": "={{$('Validate output').item.json.CaseId}}", "type": "string"}]}, "options": {}},
+      "id": "c443c4d8-0ce4-4dcc-b776-b158873631e8",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 20]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Form Trigger": {"main": [[{"node": "Normalize input", "type": "main", "index": 0}]]},
+    "Normalize input": {"main": [[{"node": "OpenAI structured output", "type": "main", "index": 0}]]},
+    "OpenAI structured output": {"main": [[{"node": "Validate output", "type": "main", "index": 0}]]},
+    "Validate output": {"main": [[{"node": "Valid?", "type": "main", "index": 0}]]},
+    "Valid?": {"main": [[{"node": "Send review email", "type": "main", "index": 0}], [{"node": "Stop invalid", "type": "main", "index": 0}]]},
+    "Send review email": {"main": [[{"node": "Wait for decision", "type": "main", "index": 0}]]},
+    "Wait for decision": {"main": [[{"node": "Approved?", "type": "main", "index": 0}]]},
+    "Approved?": {"main": [[{"node": "Record approved case", "type": "main", "index": 0}], [{"node": "Rejected", "type": "main", "index": 0}]]}
+  },
+  "active": false,
+  "settings": {"executionOrder": "v1", "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all", "saveManualExecutions": true},
+  "versionId": "08089049-4db8-40bb-b398-63031787646d",
+  "meta": {"templateCredsSetupCompleted": false},
+  "tags": []
+}

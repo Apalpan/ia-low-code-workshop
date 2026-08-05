@@ -1,0 +1,39 @@
+{
+  "name": "ia-low-code-workshop",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Workshop interactivo AECODE: IA + herramientas low-code, de la tarea manual al flujo asistido.",
+  "scripts": {
+    "dev": "vite",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "build:single": "vite build --config vite.singlefile.config.ts && node scripts/make-single.mjs",
+    "preview": "vite preview",
+    "remotion:compositions": "remotion compositions src/remotion/index.ts",
+    "remotion:render:flow": "remotion render src/remotion/index.ts ManualToAssistedFlow output/remotion/manual-to-assisted.mp4 --codec=h264 --crf=18 --overwrite",
+    "remotion:render:cases": "remotion render src/remotion/index.ts OnePatternThreeCases output/remotion/one-pattern-three-cases.mp4 --codec=h264 --crf=18 --overwrite"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.1.0",
+    "@fontsource-variable/manrope": "^5.1.0",
+    "@remotion/player": "4.0.505",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "4.0.505"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.2",
+    "@remotion/cli": "4.0.505",
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "9.39.2",
+    "globals": "16.5.0",
+    "typescript": "^5.6.3",
+    "typescript-eslint": "8.54.0",
+    "vite": "^6.0.5"
+  }
+}

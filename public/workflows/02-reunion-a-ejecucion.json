@@ -1,0 +1,86 @@
+{
+  "name": "AECODE · Reunión a ejecución · HITL",
+  "nodes": [
+    {
+      "parameters": {"httpMethod": "POST", "path": "aecode-meeting-demo", "responseMode": "onReceived", "options": {}},
+      "id": "bbfd1de8-3353-457f-9453-ff751eb69e1d",
+      "name": "Meeting Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-760, 0],
+      "webhookId": "replace-after-import"
+    },
+    {
+      "parameters": {"jsCode": "const body=$json.body ?? $json;\nconst transcript=String(body.transcript ?? '').trim();\nreturn [{json:{CaseId:String(body.CaseId ?? `meeting-${Date.now()}`),caseType:'meeting',transcript,meetingDate:String(body.meetingDate ?? ''),participants:Array.isArray(body.participants)?body.participants:[],receivedAt:new Date().toISOString()}}];"},
+      "id": "92b8df39-9fb1-420e-9648-f3eb25ad9ee7",
+      "name": "Normalize meeting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-540, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {model:'gpt-4.1-mini',input:[{role:'system',content:[{type:'input_text',text:'Extrae compromisos explícitos de una reunión. No inventes owners ni fechas. Si faltan, usa needs_review.'}]},{role:'user',content:[{type:'input_text',text:JSON.stringify($json)}]}],text:{format:{type:'json_schema',name:'meeting_actions',strict:true,schema:{type:'object',additionalProperties:false,properties:{CaseId:{type:'string'},title:{type:'string'},summary:{type:'string'},commitments:{type:'array',items:{type:'object',additionalProperties:false,properties:{action:{type:'string'},owner:{type:'string'},dueDate:{type:'string'},status:{type:'string'}},required:['action','owner','dueDate','status']}},risks:{type:'array',items:{type:'string'}},approvalStatus:{type:'string',enum:['pending']}},required:['CaseId','title','summary','commitments','risks','approvalStatus']}}}} }}",
+        "options": {"response": {"response": {"responseFormat": "json"}}}
+      },
+      "id": "b071ae48-ae74-42cc-ab8c-e65cbc07ed5d",
+      "name": "OpenAI commitments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-310, 0]
+    },
+    {
+      "parameters": {"jsCode": "const raw=$json.output_text ?? $json.output?.[0]?.content?.[0]?.text;\nif(!raw) throw new Error('OpenAI did not return structured output');\nconst data=typeof raw==='string'?JSON.parse(raw):raw;\nif(!data.CaseId||!Array.isArray(data.commitments)) throw new Error('Invalid meeting output');\nreturn [{json:data}];"},
+      "id": "defc4d33-44bb-4719-979f-00912a152790",
+      "name": "Validate commitments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-80, 0]
+    },
+    {
+      "parameters": {"fromEmail": "REPLACE_WITH_SENDER@example.com", "toEmail": "REPLACE_WITH_REVIEWER@example.com", "subject": "={{`Aprobar compromisos · ${$json.CaseId}`}}", "emailFormat": "text", "text": "={{`Resumen: ${$json.summary}\nCompromisos: ${JSON.stringify($json.commitments,null,2)}\nRiesgos: ${JSON.stringify($json.risks)}\n\nAPROBAR: ${$execution.resumeUrl}?decision=approve\nRECHAZAR: ${$execution.resumeUrl}?decision=reject`}}", "options": {}},
+      "id": "635a5b72-7ae7-4631-90aa-7864c4fc5fa7",
+      "name": "Send meeting review",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [150, 0]
+    },
+    {
+      "parameters": {"resume": "webhook", "options": {"webhookSuffix": "meeting-approval"}},
+      "id": "e54f722f-27c5-44b8-b62a-03e0e3673582",
+      "name": "Wait for meeting approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [380, 0],
+      "webhookId": "replace-after-import"
+    },
+    {
+      "parameters": {"assignments": {"assignments": [{"id": "ed150a4c-ef6d-4fea-90d4-4bcaf17813fd", "name": "CaseId", "value": "={{$('Validate commitments').item.json.CaseId}}", "type": "string"}, {"id": "f5249135-6817-4293-bd17-7d43128fbd31", "name": "decision", "value": "={{$json.query?.decision ?? 'needs_review'}}", "type": "string"}, {"id": "4332f3b5-fe9e-47d6-ad4f-55cdfbd1ba11", "name": "evidence", "value": "={{JSON.stringify($('Validate commitments').item.json)}}", "type": "string"}]}, "options": {}},
+      "id": "12d3c56b-08b3-4a51-84e4-7904ee84788a",
+      "name": "Decision record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [610, 0]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Meeting Webhook": {"main": [[{"node": "Normalize meeting", "type": "main", "index": 0}]]},
+    "Normalize meeting": {"main": [[{"node": "OpenAI commitments", "type": "main", "index": 0}]]},
+    "OpenAI commitments": {"main": [[{"node": "Validate commitments", "type": "main", "index": 0}]]},
+    "Validate commitments": {"main": [[{"node": "Send meeting review", "type": "main", "index": 0}]]},
+    "Send meeting review": {"main": [[{"node": "Wait for meeting approval", "type": "main", "index": 0}]]},
+    "Wait for meeting approval": {"main": [[{"node": "Decision record", "type": "main", "index": 0}]]}
+  },
+  "active": false,
+  "settings": {"executionOrder": "v1", "saveDataErrorExecution": "all", "saveDataSuccessExecution": "all", "saveManualExecutions": true},
+  "versionId": "519f9347-366c-48ed-9255-82cb448acade",
+  "meta": {"templateCredsSetupCompleted": false},
+  "tags": []
+}

@@ -1,0 +1,8 @@
+{
+  "CaseId": "request-demo-001",
+  "request": "Necesito revisar la propuesta del proveedor Delta antes del viernes.",
+  "amount": 18000,
+  "currency": "PEN",
+  "requester": "Persona de ejemplo",
+  "submittedAt": "2026-08-05T09:00:00-05:00"
+}
